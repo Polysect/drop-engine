@@ -1,0 +1,50 @@
+plugins {
+    id 'java'
+    id 'maven-publish'
+}
+
+group = 'net.polysect'
+version = '0.3.0'
+
+repositories { mavenCentral() }
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+tasks.withType(JavaCompile).configureEach { options.release = 21 }
+
+// The Minecraft-facing sources are compiled by each consumer in its own mappings.
+sourceSets.main.java.include('net/polysect/dropengine/ArithmeticExpression.java')
+tasks.named('jar') { enabled = false }
+
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+tasks.named('test') { useJUnitPlatform() }
+
+
+def bundle = tasks.register('sourceBundle', Zip) {
+    archiveBaseName = 'drop-engine-sources'
+    from('src/main/java')
+    from('src/platform') { into 'platform' }
+    from('LICENSE') { into 'META-INF' }
+}
+tasks.named('assemble') { dependsOn(bundle) }
+
+publishing {
+    publications {
+        engine(MavenPublication) {
+            artifactId = 'drop-engine-sources'
+            artifact(bundle)
+            pom {
+                name = 'Polysect Drop Engine'
+                description = 'Shared Minecraft action runtime sources for Additions and LuckyBlock'
+            }
+        }
+    }
+    repositories {
+        maven { url = layout.buildDirectory.dir('maven') }
+    }
+}
