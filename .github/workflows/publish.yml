@@ -1,0 +1,50 @@
+name: publish
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@v6
+      - name: validate gradle wrapper
+        uses: gradle/actions/wrapper-validation@v6
+      - name: setup jdk
+        uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - name: make gradle wrapper executable
+        run: chmod +x ./gradlew
+      - name: test and build maven bundle
+        run: ./gradlew test publish --stacktrace
+      - name: checkout pages branch
+        if: github.event_name != 'pull_request'
+        uses: actions/checkout@v6
+        with:
+          ref: gh-pages
+          path: site
+      # Copy over the existing branch so earlier versions stay resolvable.
+      - name: push maven repository to pages
+        if: github.event_name != 'pull_request'
+        working-directory: site
+        run: |
+          cp -R ../build/maven/. .
+          touch .nojekyll
+          git add -A
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "publish ${GITHUB_SHA::7}"
+          git push
